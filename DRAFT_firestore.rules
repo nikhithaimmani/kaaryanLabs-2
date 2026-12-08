@@ -1,0 +1,679 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1 / Safety Net: Default Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 3: Hardened Global Primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'nikhithaimmani07@gmail.com';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userData() {
+      return get(userDocPath()).data;
+    }
+
+    function isActiveUser() {
+      return hasUserDoc() && userData().status == 'active';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (isActiveUser() && userData().role == 'super_admin');
+    }
+
+    function isSecurityAdmin() {
+      return isSuperAdmin() || (isActiveUser() && userData().role == 'security_admin');
+    }
+
+    function isSecurityGuard() {
+      return isActiveUser() && userData().role == 'security_guard';
+    }
+
+    function isFacultyApprover() {
+      return isActiveUser() && userData().role == 'faculty_approver';
+    }
+
+    function isManagement() {
+      return isActiveUser() && userData().role == 'management';
+    }
+
+    function isSecurityOps() {
+      return isSecurityAdmin() || isSecurityGuard();
+    }
+
+    function hasAnyErpRole() {
+      return isSuperAdmin() || (isActiveUser() && userData().role in ['super_admin', 'security_admin', 'security_guard', 'faculty_approver', 'management']);
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 2/4: Validation Blueprints (Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'department', 'status', 'assignedGateId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'department', 'status', 'assignedGateId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyStr(data.displayName, 120)
+        && data.role in ['super_admin', 'security_admin', 'security_guard', 'faculty_approver', 'management']
+        && isOptStr(data.department, 100)
+        && data.status in ['active', 'suspended']
+        && isOptStr(data.assignedGateId, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'updatedAt'])
+        && isValidId(data.uid)
+        && isOptStr(data.email, 160)
+        && isOptStr(data.phone, 32)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidErpMeta(data) {
+      return data.keys().hasAll(['key', 'initialized', 'institutionName', 'dataSourceLabel', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'initialized', 'institutionName', 'dataSourceLabel', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.key, 64)
+        && data.initialized is bool
+        && isNonEmptyStr(data.institutionName, 140)
+        && isNonEmptyStr(data.dataSourceLabel, 120)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidErpDirectory(data) {
+      return data.keys().hasAll(['erpId', 'recordType', 'fullName', 'department', 'yearOrTitle', 'contactPhone', 'email', 'vehiclePlate', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['erpId', 'recordType', 'fullName', 'department', 'yearOrTitle', 'contactPhone', 'email', 'vehiclePlate', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.erpId)
+        && data.recordType in ['student', 'faculty', 'staff', 'department']
+        && isNonEmptyStr(data.fullName, 120)
+        && isNonEmptyStr(data.department, 100)
+        && isOptStr(data.yearOrTitle, 80)
+        && isOptStr(data.contactPhone, 32)
+        && isOptStr(data.email, 140)
+        && isOptStr(data.vehiclePlate, 32)
+        && data.status in ['Active', 'On Leave', 'Graduated', 'Inactive']
+        && data.dataSource in ['sample_erp', 'connected_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGate(data) {
+      return data.keys().hasAll(['gateCode', 'name', 'locationZone', 'status', 'laneCount', 'supervisorName', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['gateCode', 'name', 'locationZone', 'status', 'laneCount', 'supervisorName', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.gateCode, 32)
+        && isNonEmptyStr(data.name, 100)
+        && isNonEmptyStr(data.locationZone, 100)
+        && data.status in ['Open', 'Restricted', 'Closed', 'Emergency Lockdown']
+        && data.laneCount is int && data.laneCount >= 1 && data.laneCount <= 20
+        && isOptStr(data.supervisorName, 100)
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuard(data) {
+      return data.keys().hasAll(['guardCode', 'fullName', 'phone', 'assignedGateId', 'assignedGateName', 'shiftType', 'dutyStatus', 'attendanceMarkedAt', 'handoverNotes', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['guardCode', 'fullName', 'phone', 'assignedGateId', 'assignedGateName', 'shiftType', 'dutyStatus', 'attendanceMarkedAt', 'handoverNotes', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.guardCode, 32)
+        && isNonEmptyStr(data.fullName, 120)
+        && isNonEmptyStr(data.phone, 32)
+        && isNonEmptyStr(data.assignedGateId, 64)
+        && isNonEmptyStr(data.assignedGateName, 100)
+        && data.shiftType in ['Day', 'Night', 'Rotational']
+        && data.dutyStatus in ['On Duty', 'Off Duty', 'On Break', 'Absent']
+        && isOptStr(data.attendanceMarkedAt, 40)
+        && isOptStr(data.handoverNotes, 500)
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisitor(data) {
+      return data.keys().hasAll(['passId', 'qrToken', 'visitorName', 'mobile', 'email', 'address', 'category', 'organization', 'purpose', 'hostName', 'hostErpId', 'department', 'gateId', 'gateName', 'idProofType', 'idProofLast4', 'documentName', 'scheduledDate', 'checkInTime', 'checkOutTime', 'approvedBy', 'approvedAt', 'rejectionReason', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['passId', 'qrToken', 'visitorName', 'mobile', 'email', 'address', 'category', 'organization', 'purpose', 'hostName', 'hostErpId', 'department', 'gateId', 'gateName', 'idProofType', 'idProofLast4', 'documentName', 'scheduledDate', 'checkInTime', 'checkOutTime', 'approvedBy', 'approvedAt', 'rejectionReason', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.passId)
+        && isNonEmptyStr(data.qrToken, 120)
+        && isNonEmptyStr(data.visitorName, 120)
+        && isNonEmptyStr(data.mobile, 32)
+        && isOptStr(data.email, 140)
+        && isOptStr(data.address, 240)
+        && data.category in ['Parent', 'Guest Lecturer', 'Official', 'Alumni', 'Delivery', 'Vendor', 'Interview', 'Other']
+        && isOptStr(data.organization, 140)
+        && isNonEmptyStr(data.purpose, 240)
+        && isNonEmptyStr(data.hostName, 120)
+        && isOptStr(data.hostErpId, 64)
+        && isNonEmptyStr(data.department, 100)
+        && isNonEmptyStr(data.gateId, 64)
+        && isNonEmptyStr(data.gateName, 100)
+        && isOptStr(data.idProofType, 60)
+        && isOptStr(data.idProofLast4, 20)
+        && isOptStr(data.documentName, 140)
+        && isNonEmptyStr(data.scheduledDate, 20)
+        && isOptStr(data.checkInTime, 40)
+        && isOptStr(data.checkOutTime, 40)
+        && isOptStr(data.approvedBy, 120)
+        && isOptStr(data.approvedAt, 40)
+        && isOptStr(data.rejectionReason, 240)
+        && data.status in ['Pending', 'Approved', 'Rejected', 'Checked In', 'Checked Out', 'Expired']
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentGatePass(data) {
+      return data.keys().hasAll(['gatePassId', 'qrToken', 'studentErpId', 'studentName', 'department', 'year', 'reason', 'gateId', 'gateName', 'expectedReturnTime', 'actualExitTime', 'actualReturnTime', 'approvedBy', 'approvedAt', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['gatePassId', 'qrToken', 'studentErpId', 'studentName', 'department', 'year', 'reason', 'gateId', 'gateName', 'expectedReturnTime', 'actualExitTime', 'actualReturnTime', 'approvedBy', 'approvedAt', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.gatePassId)
+        && isNonEmptyStr(data.qrToken, 120)
+        && isNonEmptyStr(data.studentErpId, 64)
+        && isNonEmptyStr(data.studentName, 120)
+        && isNonEmptyStr(data.department, 100)
+        && isNonEmptyStr(data.year, 40)
+        && isNonEmptyStr(data.reason, 240)
+        && isNonEmptyStr(data.gateId, 64)
+        && isNonEmptyStr(data.gateName, 100)
+        && isNonEmptyStr(data.expectedReturnTime, 40)
+        && isOptStr(data.actualExitTime, 40)
+        && isOptStr(data.actualReturnTime, 40)
+        && isOptStr(data.approvedBy, 120)
+        && isOptStr(data.approvedAt, 40)
+        && data.status in ['Pending', 'Approved', 'Rejected', 'Used', 'Returned', 'Expired']
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffMovement(data) {
+      return data.keys().hasAll(['employeeErpId', 'employeeName', 'staffRole', 'department', 'direction', 'purpose', 'gateId', 'gateName', 'authorizedStatus', 'timestampStr', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeErpId', 'employeeName', 'staffRole', 'department', 'direction', 'purpose', 'gateId', 'gateName', 'authorizedStatus', 'timestampStr', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.employeeErpId, 64)
+        && isNonEmptyStr(data.employeeName, 120)
+        && data.staffRole in ['Faculty', 'Staff']
+        && isNonEmptyStr(data.department, 100)
+        && data.direction in ['Entry', 'Exit']
+        && isNonEmptyStr(data.purpose, 200)
+        && isNonEmptyStr(data.gateId, 64)
+        && isNonEmptyStr(data.gateName, 100)
+        && data.authorizedStatus in ['Authorized', 'Flagged', 'Official Duty']
+        && isNonEmptyStr(data.timestampStr, 40)
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleLog(data) {
+      return data.keys().hasAll(['plateNumber', 'category', 'driverName', 'driverPhone', 'purpose', 'linkedVisitorPassId', 'gateId', 'gateName', 'entryTime', 'exitTime', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['plateNumber', 'category', 'driverName', 'driverPhone', 'purpose', 'linkedVisitorPassId', 'gateId', 'gateName', 'entryTime', 'exitTime', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.plateNumber, 32)
+        && data.category in ['Student', 'Faculty', 'Staff', 'Visitor', 'Delivery', 'Vendor', 'Emergency']
+        && isNonEmptyStr(data.driverName, 120)
+        && isOptStr(data.driverPhone, 32)
+        && isNonEmptyStr(data.purpose, 200)
+        && isOptStr(data.linkedVisitorPassId, 40)
+        && isNonEmptyStr(data.gateId, 64)
+        && isNonEmptyStr(data.gateName, 100)
+        && isNonEmptyStr(data.entryTime, 40)
+        && isOptStr(data.exitTime, 40)
+        && data.status in ['Inside Campus', 'Exited']
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVendorAccess(data) {
+      return data.keys().hasAll(['vendorName', 'organization', 'contactPhone', 'workPurpose', 'department', 'validFrom', 'validTo', 'gateId', 'gateName', 'entryTime', 'exitTime', 'accessStatus', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['vendorName', 'organization', 'contactPhone', 'workPurpose', 'department', 'validFrom', 'validTo', 'gateId', 'gateName', 'entryTime', 'exitTime', 'accessStatus', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.vendorName, 120)
+        && isNonEmptyStr(data.organization, 140)
+        && isNonEmptyStr(data.contactPhone, 32)
+        && isNonEmptyStr(data.workPurpose, 240)
+        && isNonEmptyStr(data.department, 100)
+        && isNonEmptyStr(data.validFrom, 20)
+        && isNonEmptyStr(data.validTo, 20)
+        && isNonEmptyStr(data.gateId, 64)
+        && isNonEmptyStr(data.gateName, 100)
+        && isOptStr(data.entryTime, 40)
+        && isOptStr(data.exitTime, 40)
+        && data.accessStatus in ['Active Permit', 'Inside Campus', 'Checked Out', 'Revoked', 'Expired']
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterialLog(data) {
+      return data.keys().hasAll(['registerNo', 'direction', 'description', 'quantity', 'unit', 'sender', 'receiver', 'department', 'purpose', 'documentRef', 'authorizedBy', 'gateId', 'timestampStr', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['registerNo', 'direction', 'description', 'quantity', 'unit', 'sender', 'receiver', 'department', 'purpose', 'documentRef', 'authorizedBy', 'gateId', 'timestampStr', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.registerNo, 40)
+        && data.direction in ['Inward', 'Outward']
+        && isNonEmptyStr(data.description, 240)
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 1000000
+        && isNonEmptyStr(data.unit, 32)
+        && isNonEmptyStr(data.sender, 120)
+        && isNonEmptyStr(data.receiver, 120)
+        && isNonEmptyStr(data.department, 100)
+        && isNonEmptyStr(data.purpose, 200)
+        && isOptStr(data.documentRef, 140)
+        && isNonEmptyStr(data.authorizedBy, 120)
+        && isNonEmptyStr(data.gateId, 64)
+        && isNonEmptyStr(data.timestampStr, 40)
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll(['incidentCode', 'category', 'description', 'occurredAt', 'location', 'gateId', 'priority', 'evidenceName', 'assignedTo', 'resolutionNotes', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['incidentCode', 'category', 'description', 'occurredAt', 'location', 'gateId', 'priority', 'evidenceName', 'assignedTo', 'resolutionNotes', 'status', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.incidentCode, 40)
+        && data.category in ['Unauthorized Entry', 'Tailgating', 'Vehicle Violation', 'Disturbance', 'Safety Hazard', 'Lost Property', 'Other']
+        && isNonEmptyStr(data.description, 600)
+        && isNonEmptyStr(data.occurredAt, 40)
+        && isNonEmptyStr(data.location, 120)
+        && isNonEmptyStr(data.gateId, 64)
+        && data.priority in ['Low', 'Medium', 'High', 'Critical']
+        && isOptStr(data.evidenceName, 140)
+        && isOptStr(data.assignedTo, 120)
+        && isOptStr(data.resolutionNotes, 500)
+        && data.status in ['Reported', 'Under Review', 'Assigned', 'Resolved', 'Closed']
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmergencyAlert(data) {
+      return data.keys().hasAll(['title', 'severity', 'message', 'zone', 'issuedBy', 'active', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'severity', 'message', 'zone', 'issuedBy', 'active', 'dataSource', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.title, 140)
+        && data.severity in ['Advisory', 'Warning', 'Emergency']
+        && isNonEmptyStr(data.message, 500)
+        && isNonEmptyStr(data.zone, 100)
+        && isNonEmptyStr(data.issuedBy, 120)
+        && data.active is bool
+        && data.dataSource in ['sample_demo', 'live_erp']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'targetRole', 'department', 'read', 'category', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'message', 'targetRole', 'department', 'read', 'category', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.title, 140)
+        && isNonEmptyStr(data.message, 300)
+        && isNonEmptyStr(data.targetRole, 64)
+        && isOptStr(data.department, 100)
+        && data.read is bool
+        && data.category in ['Approval', 'Security', 'Overdue', 'Emergency']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'entityType', 'entityId', 'actorName', 'actorRole', 'details', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['action', 'entityType', 'entityId', 'actorName', 'actorRole', 'details', 'createdByUid', 'createdAt'])
+        && isNonEmptyStr(data.action, 100)
+        && isNonEmptyStr(data.entityType, 64)
+        && isNonEmptyStr(data.entityId, 128)
+        && isNonEmptyStr(data.actorName, 120)
+        && isNonEmptyStr(data.actorRole, 64)
+        && isNonEmptyStr(data.details, 360)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSecurityAdmin());
+      allow list: if isSecurityAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(userId) && userId == request.auth.uid
+        && isValidUserAccount(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'super_admin' && incoming().status == 'active') ||
+          (incoming().role == 'management' && incoming().status == 'active')
+        );
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'department', 'status', 'displayName', 'assignedGateId', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isSuperAdmin());
+        allow list: if isOwner(userId) || isSuperAdmin();
+        allow create: if (isOwner(userId) || isSuperAdmin()) && isValidId(userId) && isValidId(docId)
+          && isValidUserPrivate(incoming())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+        allow update: if (isOwner(userId) || isSuperAdmin()) && isValidId(userId) && isValidId(docId)
+          && isValidUserPrivate(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+        allow delete: if isSuperAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    match /erp_meta/{metaId} {
+      allow get: if isValidId(metaId) && hasAnyErpRole();
+      allow list: if hasAnyErpRole();
+      allow create: if isSecurityAdmin() && isValidId(metaId)
+        && isValidErpMeta(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(metaId)
+        && isValidErpMeta(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['initialized', 'institutionName', 'dataSourceLabel', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /erp_directory/{recordId} {
+      allow get: if isValidId(recordId) && hasAnyErpRole();
+      allow list: if hasAnyErpRole();
+      allow create: if isSecurityAdmin() && isValidId(recordId)
+        && isValidErpDirectory(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSecurityAdmin() && isValidId(recordId)
+        && isValidErpDirectory(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'department', 'yearOrTitle', 'contactPhone', 'email', 'vehiclePlate', 'status', 'dataSource', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(recordId);
+    }
+
+    match /gates/{gateId} {
+      allow get: if isValidId(gateId) && hasAnyErpRole();
+      allow list: if hasAnyErpRole();
+      allow create: if isSecurityAdmin() && isValidId(gateId)
+        && isValidGate(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSecurityAdmin() && isValidId(gateId)
+        && isValidGate(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'locationZone', 'status', 'laneCount', 'supervisorName', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(gateId);
+    }
+
+    match /guards/{guardId} {
+      allow get: if isValidId(guardId) && (isSecurityOps() || isManagement());
+      allow list: if isSecurityOps() || isManagement();
+      allow create: if isSecurityAdmin() && isValidId(guardId)
+        && isValidGuard(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(guardId) && isValidGuard(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSecurityAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'assignedGateId', 'assignedGateName', 'shiftType', 'dutyStatus', 'attendanceMarkedAt', 'handoverNotes', 'updatedAt'])) ||
+          (isSecurityGuard() && incoming().diff(existing()).affectedKeys().hasOnly(['dutyStatus', 'attendanceMarkedAt', 'handoverNotes', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(guardId);
+    }
+
+    match /visitors/{visitorId} {
+      allow get: if isValidId(visitorId) && (
+        isSecurityOps() || isManagement() ||
+        (isFacultyApprover() && resource.data.department == userData().department)
+      );
+      allow list: if isSecurityOps() || isManagement() || (isFacultyApprover() && resource.data.department == userData().department);
+      allow create: if isSecurityOps() && isValidId(visitorId)
+        && isValidVisitor(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(visitorId) && isValidVisitor(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            !(existing().status in ['Checked Out', 'Rejected', 'Expired']) && (
+              (isSecurityOps() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkInTime', 'checkOutTime', 'gateId', 'gateName', 'idProofType', 'idProofLast4', 'documentName', 'approvedBy', 'approvedAt', 'rejectionReason', 'updatedAt'])) ||
+              (isFacultyApprover() && existing().department == userData().department && incoming().status in ['Approved', 'Rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedAt', 'rejectionReason', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(visitorId);
+    }
+
+    match /student_gate_passes/{passId} {
+      allow get: if isValidId(passId) && (
+        isSecurityOps() || isManagement() ||
+        (isFacultyApprover() && resource.data.department == userData().department)
+      );
+      allow list: if isSecurityOps() || isManagement() || (isFacultyApprover() && resource.data.department == userData().department);
+      allow create: if (isSecurityOps() || isFacultyApprover()) && isValidId(passId)
+        && isValidStudentGatePass(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(passId) && isValidStudentGatePass(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            !(existing().status in ['Returned', 'Rejected', 'Expired']) && (
+              (isSecurityOps() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'actualExitTime', 'actualReturnTime', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
+              (isFacultyApprover() && existing().department == userData().department && incoming().status in ['Approved', 'Rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedAt', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(passId);
+    }
+
+    match /staff_movements/{movementId} {
+      allow get: if isValidId(movementId) && (isSecurityOps() || isManagement() || isFacultyApprover());
+      allow list: if isSecurityOps() || isManagement();
+      allow create: if isSecurityOps() && isValidId(movementId)
+        && isValidStaffMovement(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSecurityAdmin() && isValidId(movementId)
+        && isValidStaffMovement(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['authorizedStatus', 'purpose', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(movementId);
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId) && (isSecurityOps() || isManagement());
+      allow list: if isSecurityOps() || isManagement();
+      allow create: if isSecurityOps() && isValidId(vehicleId)
+        && isValidVehicleLog(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(vehicleId) && isValidVehicleLog(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isSecurityOps() && existing().status != 'Exited' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'exitTime', 'purpose', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(vehicleId);
+    }
+
+    match /vendors/{vendorId} {
+      allow get: if isValidId(vendorId) && (isSecurityOps() || isManagement());
+      allow list: if isSecurityOps() || isManagement();
+      allow create: if isSecurityOps() && isValidId(vendorId)
+        && isValidVendorAccess(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(vendorId) && isValidVendorAccess(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isSecurityOps() && incoming().diff(existing()).affectedKeys().hasOnly(['accessStatus', 'entryTime', 'exitTime', 'validTo', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(vendorId);
+    }
+
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && (isSecurityOps() || isManagement());
+      allow list: if isSecurityOps() || isManagement();
+      allow create: if isSecurityOps() && isValidId(materialId)
+        && isValidMaterialLog(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSecurityAdmin() && isValidId(materialId)
+        && isValidMaterialLog(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['authorizedBy', 'documentRef', 'purpose', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(materialId);
+    }
+
+    match /incidents/{incidentId} {
+      allow get: if isValidId(incidentId) && (isSecurityOps() || isManagement());
+      allow list: if isSecurityOps() || isManagement();
+      allow create: if isSecurityOps() && isValidId(incidentId)
+        && isValidIncident(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(incidentId) && isValidIncident(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isSecurityAdmin() && existing().status != 'Closed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedTo', 'priority', 'resolutionNotes', 'updatedAt'])) ||
+          (isSecurityGuard() && existing().status in ['Reported', 'Under Review'] && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'evidenceName', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(incidentId);
+    }
+
+    match /emergency_alerts/{alertId} {
+      allow get: if isValidId(alertId) && hasAnyErpRole();
+      allow list: if hasAnyErpRole();
+      allow create: if isSecurityAdmin() && isValidId(alertId)
+        && isValidEmergencyAlert(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSecurityAdmin() && isValidId(alertId)
+        && isValidEmergencyAlert(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'severity', 'message', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(alertId);
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && hasAnyErpRole();
+      allow list: if hasAnyErpRole();
+      allow create: if hasAnyErpRole() && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if hasAnyErpRole() && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(notifId);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isSecurityAdmin() || isManagement());
+      allow list: if isSecurityAdmin() || isManagement();
+      allow create: if hasAnyErpRole() && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

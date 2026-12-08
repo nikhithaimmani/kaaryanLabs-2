@@ -1,0 +1,404 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "University ERP user profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "security_admin", "security_guard", "faculty_approver", "management"] },
+        "department": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "assignedGateId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "department", "status", "assignedGateId", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII contact details for an ERP user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "updatedAt"]
+    },
+    "ErpMeta": {
+      "title": "ErpMeta",
+      "description": "System metadata and seed status sentinel.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 64 },
+        "initialized": { "type": "boolean" },
+        "institutionName": { "type": "string", "maxLength": 140 },
+        "dataSourceLabel": { "type": "string", "maxLength": 120 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "initialized", "institutionName", "dataSourceLabel", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ErpDirectoryRecord": {
+      "title": "ErpDirectoryRecord",
+      "description": "Master ERP directory record for students, faculty, staff, and departments.",
+      "type": "object",
+      "properties": {
+        "erpId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": { "type": "string", "enum": ["student", "faculty", "staff", "department"] },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 100 },
+        "yearOrTitle": { "type": "string", "maxLength": 80 },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 140 },
+        "vehiclePlate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Active", "On Leave", "Graduated", "Inactive"] },
+        "dataSource": { "type": "string", "enum": ["sample_erp", "connected_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["erpId", "recordType", "fullName", "department", "yearOrTitle", "contactPhone", "email", "vehiclePlate", "status", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CampusGate": {
+      "title": "CampusGate",
+      "description": "Physical campus gate configuration and operational status.",
+      "type": "object",
+      "properties": {
+        "gateCode": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 100 },
+        "locationZone": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Open", "Restricted", "Closed", "Emergency Lockdown"] },
+        "laneCount": { "type": "integer" },
+        "supervisorName": { "type": "string", "maxLength": 100 },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gateCode", "name", "locationZone", "status", "laneCount", "supervisorName", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SecurityGuard": {
+      "title": "SecurityGuard",
+      "description": "Security guard personnel, gate assignment, shift, attendance, and handover notes.",
+      "type": "object",
+      "properties": {
+        "guardCode": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "assignedGateId": { "type": "string", "maxLength": 64 },
+        "assignedGateName": { "type": "string", "maxLength": 100 },
+        "shiftType": { "type": "string", "enum": ["Day", "Night", "Rotational"] },
+        "dutyStatus": { "type": "string", "enum": ["On Duty", "Off Duty", "On Break", "Absent"] },
+        "attendanceMarkedAt": { "type": "string", "maxLength": 40 },
+        "handoverNotes": { "type": "string", "maxLength": 500 },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guardCode", "fullName", "phone", "assignedGateId", "assignedGateName", "shiftType", "dutyStatus", "attendanceMarkedAt", "handoverNotes", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "VisitorPass": {
+      "title": "VisitorPass",
+      "description": "Visitor registration, faculty approval, QR pass token, and check-in/out lifecycle.",
+      "type": "object",
+      "properties": {
+        "passId": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "qrToken": { "type": "string", "maxLength": 120 },
+        "visitorName": { "type": "string", "maxLength": 120 },
+        "mobile": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 140 },
+        "address": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["Parent", "Guest Lecturer", "Official", "Alumni", "Delivery", "Vendor", "Interview", "Other"] },
+        "organization": { "type": "string", "maxLength": 140 },
+        "purpose": { "type": "string", "maxLength": 240 },
+        "hostName": { "type": "string", "maxLength": 120 },
+        "hostErpId": { "type": "string", "maxLength": 64 },
+        "department": { "type": "string", "maxLength": 100 },
+        "gateId": { "type": "string", "maxLength": 64 },
+        "gateName": { "type": "string", "maxLength": 100 },
+        "idProofType": { "type": "string", "maxLength": 60 },
+        "idProofLast4": { "type": "string", "maxLength": 20 },
+        "documentName": { "type": "string", "maxLength": 140 },
+        "scheduledDate": { "type": "string", "maxLength": 20 },
+        "checkInTime": { "type": "string", "maxLength": 40 },
+        "checkOutTime": { "type": "string", "maxLength": 40 },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "approvedAt": { "type": "string", "maxLength": 40 },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected", "Checked In", "Checked Out", "Expired"] },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["passId", "qrToken", "visitorName", "mobile", "email", "address", "category", "organization", "purpose", "hostName", "hostErpId", "department", "gateId", "gateName", "idProofType", "idProofLast4", "documentName", "scheduledDate", "checkInTime", "checkOutTime", "approvedBy", "approvedAt", "rejectionReason", "status", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StudentGatePass": {
+      "title": "StudentGatePass",
+      "description": "Student campus exit and return gate pass linked to ERP student record.",
+      "type": "object",
+      "properties": {
+        "gatePassId": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "qrToken": { "type": "string", "maxLength": 120 },
+        "studentErpId": { "type": "string", "maxLength": 64 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 100 },
+        "year": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "gateId": { "type": "string", "maxLength": 64 },
+        "gateName": { "type": "string", "maxLength": 100 },
+        "expectedReturnTime": { "type": "string", "maxLength": 40 },
+        "actualExitTime": { "type": "string", "maxLength": 40 },
+        "actualReturnTime": { "type": "string", "maxLength": 40 },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "approvedAt": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected", "Used", "Returned", "Expired"] },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gatePassId", "qrToken", "studentErpId", "studentName", "department", "year", "reason", "gateId", "gateName", "expectedReturnTime", "actualExitTime", "actualReturnTime", "approvedBy", "approvedAt", "status", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StaffMovement": {
+      "title": "StaffMovement",
+      "description": "Faculty and staff gate entry/exit log linked to ERP employee directory.",
+      "type": "object",
+      "properties": {
+        "employeeErpId": { "type": "string", "maxLength": 64 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "staffRole": { "type": "string", "enum": ["Faculty", "Staff"] },
+        "department": { "type": "string", "maxLength": 100 },
+        "direction": { "type": "string", "enum": ["Entry", "Exit"] },
+        "purpose": { "type": "string", "maxLength": 200 },
+        "gateId": { "type": "string", "maxLength": 64 },
+        "gateName": { "type": "string", "maxLength": 100 },
+        "authorizedStatus": { "type": "string", "enum": ["Authorized", "Flagged", "Official Duty"] },
+        "timestampStr": { "type": "string", "maxLength": 40 },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeErpId", "employeeName", "staffRole", "department", "direction", "purpose", "gateId", "gateName", "authorizedStatus", "timestampStr", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "VehicleLog": {
+      "title": "VehicleLog",
+      "description": "Vehicle entry and exit register across campus gates.",
+      "type": "object",
+      "properties": {
+        "plateNumber": { "type": "string", "maxLength": 32 },
+        "category": { "type": "string", "enum": ["Student", "Faculty", "Staff", "Visitor", "Delivery", "Vendor", "Emergency"] },
+        "driverName": { "type": "string", "maxLength": 120 },
+        "driverPhone": { "type": "string", "maxLength": 32 },
+        "purpose": { "type": "string", "maxLength": 200 },
+        "linkedVisitorPassId": { "type": "string", "maxLength": 40 },
+        "gateId": { "type": "string", "maxLength": 64 },
+        "gateName": { "type": "string", "maxLength": 100 },
+        "entryTime": { "type": "string", "maxLength": 40 },
+        "exitTime": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Inside Campus", "Exited"] },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["plateNumber", "category", "driverName", "driverPhone", "purpose", "linkedVisitorPassId", "gateId", "gateName", "entryTime", "exitTime", "status", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "VendorAccess": {
+      "title": "VendorAccess",
+      "description": "Vendor and contractor temporary access management.",
+      "type": "object",
+      "properties": {
+        "vendorName": { "type": "string", "maxLength": 120 },
+        "organization": { "type": "string", "maxLength": 140 },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "workPurpose": { "type": "string", "maxLength": 240 },
+        "department": { "type": "string", "maxLength": 100 },
+        "validFrom": { "type": "string", "maxLength": 20 },
+        "validTo": { "type": "string", "maxLength": 20 },
+        "gateId": { "type": "string", "maxLength": 64 },
+        "gateName": { "type": "string", "maxLength": 100 },
+        "entryTime": { "type": "string", "maxLength": 40 },
+        "exitTime": { "type": "string", "maxLength": 40 },
+        "accessStatus": { "type": "string", "enum": ["Active Permit", "Inside Campus", "Checked Out", "Revoked", "Expired"] },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vendorName", "organization", "contactPhone", "workPurpose", "department", "validFrom", "validTo", "gateId", "gateName", "entryTime", "exitTime", "accessStatus", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "MaterialLog": {
+      "title": "MaterialLog",
+      "description": "Digital material inward and outward movement register.",
+      "type": "object",
+      "properties": {
+        "registerNo": { "type": "string", "maxLength": 40 },
+        "direction": { "type": "string", "enum": ["Inward", "Outward"] },
+        "description": { "type": "string", "maxLength": 240 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "sender": { "type": "string", "maxLength": 120 },
+        "receiver": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 100 },
+        "purpose": { "type": "string", "maxLength": 200 },
+        "documentRef": { "type": "string", "maxLength": 140 },
+        "authorizedBy": { "type": "string", "maxLength": 120 },
+        "gateId": { "type": "string", "maxLength": 64 },
+        "timestampStr": { "type": "string", "maxLength": 40 },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registerNo", "direction", "description", "quantity", "unit", "sender", "receiver", "department", "purpose", "documentRef", "authorizedBy", "gateId", "timestampStr", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SecurityIncident": {
+      "title": "SecurityIncident",
+      "description": "Security incident reporting and investigation tracking.",
+      "type": "object",
+      "properties": {
+        "incidentCode": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "enum": ["Unauthorized Entry", "Tailgating", "Vehicle Violation", "Disturbance", "Safety Hazard", "Lost Property", "Other"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 120 },
+        "gateId": { "type": "string", "maxLength": 64 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "evidenceName": { "type": "string", "maxLength": 140 },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "resolutionNotes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Reported", "Under Review", "Assigned", "Resolved", "Closed"] },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["incidentCode", "category", "description", "occurredAt", "location", "gateId", "priority", "evidenceName", "assignedTo", "resolutionNotes", "status", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "EmergencyAlert": {
+      "title": "EmergencyAlert",
+      "description": "Campus emergency alerts, contacts, and evacuation directives.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "severity": { "type": "string", "enum": ["Advisory", "Warning", "Emergency"] },
+        "message": { "type": "string", "maxLength": 500 },
+        "zone": { "type": "string", "maxLength": 100 },
+        "issuedBy": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "dataSource": { "type": "string", "enum": ["sample_demo", "live_erp"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "severity", "message", "zone", "issuedBy", "active", "dataSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SecurityNotification": {
+      "title": "SecurityNotification",
+      "description": "Targeted notification for approval requests and security alerts.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 300 },
+        "targetRole": { "type": "string", "maxLength": 64 },
+        "department": { "type": "string", "maxLength": 100 },
+        "read": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["Approval", "Security", "Overdue", "Emergency"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "targetRole", "department", "read", "category", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit log for security actions, approvals, and state changes.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "maxLength": 100 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "details": { "type": "string", "maxLength": 360 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "actorName", "actorRole", "details", "createdByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User profiles and RBAC role assignments."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII contact details for users."
+    },
+    "/erp_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/ErpMeta" },
+      "description": "System metadata and seed sentinel."
+    },
+    "/erp_directory/{recordId}": {
+      "schema": { "$ref": "#/entities/ErpDirectoryRecord" },
+      "description": "Master ERP directory of students, faculty, staff, and departments."
+    },
+    "/gates/{gateId}": {
+      "schema": { "$ref": "#/entities/CampusGate" },
+      "description": "University campus gates."
+    },
+    "/guards/{guardId}": {
+      "schema": { "$ref": "#/entities/SecurityGuard" },
+      "description": "Security guard personnel and shift assignments."
+    },
+    "/visitors/{visitorId}": {
+      "schema": { "$ref": "#/entities/VisitorPass" },
+      "description": "Visitor registrations, approvals, and check-in/out logs."
+    },
+    "/student_gate_passes/{passId}": {
+      "schema": { "$ref": "#/entities/StudentGatePass" },
+      "description": "Student gate pass requests and checkpoint verification."
+    },
+    "/staff_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StaffMovement" },
+      "description": "Faculty and staff movement history."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/VehicleLog" },
+      "description": "Vehicle entry and exit logs."
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/VendorAccess" },
+      "description": "Vendor and contractor access records."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/MaterialLog" },
+      "description": "Material inward and outward register."
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/SecurityIncident" },
+      "description": "Security incident reports and tracking."
+    },
+    "/emergency_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/EmergencyAlert" },
+      "description": "Emergency alerts and evacuation status."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/SecurityNotification" },
+      "description": "Role and department notifications."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security audit trail."
+    }
+  }
+}

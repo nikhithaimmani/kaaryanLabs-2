@@ -1,0 +1,6 @@
+{
+  "name": "University ERP — Main Gate Security",
+  "description": "Enterprise Main Gate Security Management Dashboard for University ERP covering visitor passes, faculty approvals, student gate passes, vehicle & vendor logs, guard shifts, incidents, emergency occupancy, analytics, and Gemini AI security assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
